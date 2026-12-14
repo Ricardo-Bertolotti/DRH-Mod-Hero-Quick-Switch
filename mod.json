@@ -1,10 +1,11 @@
 {
   "id": "hero_quick_switch",
   "name": "Hero Quick Switch",
-  "description": "What the mod does, in one line.",
-  "version": "0.1.0",
+  "description": "Two presets of hero and friend: one key switches your hero and joins your friend's dungeon.",
+  "version": "1.0.0",
   "author": "RB7",
   "api": "1.7",
   "entry": "Main",
-  "uses": []
+  "uses": ["extends"],
+  "drh": "20"
 }
