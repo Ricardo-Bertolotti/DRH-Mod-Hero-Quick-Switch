@@ -100,6 +100,9 @@ class Board {
 
 	var scroll:Int = 0;
 
+	/** What the list's rows show now: they are drawn again only when it changes. */
+	var drawn:String = "";
+
 	/** Friends A to Z, or Z to A. */
 	var descending:Bool = false;
 
@@ -286,6 +289,7 @@ class Board {
 		bar = null;
 		thumb = null;
 		matches = [];
+		drawn = "";
 		pickerKind = "";
 		pickerIndex = -1;
 		// The list's pictures are done with: only the board's own two stay.
@@ -395,8 +399,10 @@ class Board {
 		filter();
 	}
 
+	/** Smooth wheels send moves of 0 between the real ones: those must not scroll at all. */
 	function onWheel(e:MouseEvent):Void {
-		scrollTo(scroll + (e.delta > 0 ? -3 : 3));
+		if (e.delta != 0)
+			scrollTo(scroll + (e.delta > 0 ? -3 : 3));
 	}
 
 	function scrollTo(value:Int):Void {
@@ -417,11 +423,13 @@ class Board {
 			return;
 		var words = search == null ? "" : StringTools.trim(search.text).toLowerCase();
 		var online = [for (f in main.allFriends()) if (f.isOnline() && (words == "" || (f.name != null && f.name.toLowerCase().indexOf(words) >= 0))) f];
-		online.sort(function(a, b) {
-			var order = compareNames(a.name, b.name);
+		// Each name's letters worked out once, not at every comparison.
+		var sorted = [for (f in online) {id: (f.id : Int), key: letters(f.name)}];
+		sorted.sort(function(a, b) {
+			var order = compareLetters(a.key, b.key);
 			return descending ? -order : order;
 		});
-		matches = [for (f in online) (f.id : Int)];
+		matches = [for (s in sorted) s.id];
 		if (words == "")
 			matches.unshift(0);
 		scroll = Std.int(Math.max(0, Math.min(scroll, maxScroll())));
@@ -432,9 +440,7 @@ class Board {
 	 * Names in alphabet order, upper and lower case alike, letter by letter (the game's mod compiler does
 	 * not order text with `<`), as they read on screen: see `letters`.
 	 */
-	static function compareNames(a:String, b:String):Int {
-		var x = letters(a);
-		var y = letters(b);
+	static function compareLetters(x:Array<Int>, y:Array<Int>):Int {
 		var n = x.length < y.length ? x.length : y.length;
 		for (i in 0...n)
 			if (x[i] != y[i])
@@ -477,6 +483,16 @@ class Board {
 
 	/** Draws the visible rows only, so pictures are fetched for what is on screen. */
 	function rows():Void {
+		// Friend events come often (any friend online, offline, in or out of a dungeon): the rows, and
+		// their pictures, are rebuilt only when what they show changed.
+		var shown = [scroll, matches.length, main.friends[pickerIndex]].join(",");
+		for (n in scroll...Std.int(Math.min(matches.length, scroll + ROWS))) {
+			var f = main.friend(matches[n]);
+			shown += "|" + matches[n] + (f == null ? "" : "," + f.name + "," + f.skinId + "," + f.steamAvatarUrl + "," + where(f));
+		}
+		if (shown == drawn)
+			return;
+		drawn = shown;
 		while (list.numChildren > 0)
 			list.removeChildAt(0);
 		prunePortraits();
@@ -535,11 +551,17 @@ class Board {
 			return;
 		e.stopPropagation();
 		thumbGrab = thumb.mouseY;
-		root.stage.addEventListener(MouseEvent.MOUSE_MOVE, moveThumb);
-		root.stage.addEventListener(MouseEvent.MOUSE_UP, stopThumb);
+		// Heard first (capture), so a game screen under the mouse cannot keep the release from us.
+		root.stage.addEventListener(MouseEvent.MOUSE_MOVE, moveThumb, true);
+		root.stage.addEventListener(MouseEvent.MOUSE_UP, stopThumb, true);
 	}
 
-	function moveThumb(_:MouseEvent):Void {
+	function moveThumb(e:MouseEvent):Void {
+		// A release we did not hear (outside the window): the drag is over.
+		if (!e.buttonDown) {
+			stopThumb(null);
+			return;
+		}
 		if (bar == null || thumb == null)
 			return;
 		var room = ROWS * ROW - 2 - thumb.height;
@@ -552,8 +574,8 @@ class Board {
 	function stopThumb(_:MouseEvent):Void {
 		if (root.stage == null)
 			return;
-		root.stage.removeEventListener(MouseEvent.MOUSE_MOVE, moveThumb);
-		root.stage.removeEventListener(MouseEvent.MOUSE_UP, stopThumb);
+		root.stage.removeEventListener(MouseEvent.MOUSE_MOVE, moveThumb, true);
+		root.stage.removeEventListener(MouseEvent.MOUSE_UP, stopThumb, true);
 	}
 
 	function pick(value:Int):Void {
@@ -736,11 +758,15 @@ class Board {
 			return;
 		dragX = root.x - root.stage.mouseX;
 		dragY = root.y - root.stage.mouseY;
-		root.stage.addEventListener(MouseEvent.MOUSE_MOVE, drag);
-		root.stage.addEventListener(MouseEvent.MOUSE_UP, drop);
+		root.stage.addEventListener(MouseEvent.MOUSE_MOVE, drag, true);
+		root.stage.addEventListener(MouseEvent.MOUSE_UP, drop, true);
 	}
 
-	function drag(_:MouseEvent):Void {
+	function drag(e:MouseEvent):Void {
+		if (!e.buttonDown) {
+			drop(e);
+			return;
+		}
 		if (root.stage != null)
 			place(root.stage.mouseX + dragX, root.stage.mouseY + dragY);
 	}
@@ -748,8 +774,8 @@ class Board {
 	function drop(event:MouseEvent):Void {
 		if (root.stage == null)
 			return;
-		root.stage.removeEventListener(MouseEvent.MOUSE_MOVE, drag);
-		root.stage.removeEventListener(MouseEvent.MOUSE_UP, drop);
+		root.stage.removeEventListener(MouseEvent.MOUSE_MOVE, drag, true);
+		root.stage.removeEventListener(MouseEvent.MOUSE_UP, drop, true);
 		if (event != null)
 			main.save();
 	}
