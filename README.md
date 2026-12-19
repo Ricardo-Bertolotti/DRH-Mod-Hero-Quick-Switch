@@ -16,11 +16,16 @@ Only what you could click yourself, one step at a time: the Tavern's hero switch
 
 ## Changelog
 
+### 1.1.1
+
+- Fixed: switching from a dungeon could leave the game stuck on its loading screen, often after a few switches.
+- A key held or pressed again while busy no longer fills the game log with the same message.
+
 ### 1.1.0
 
 - Carry now also works on a dungeon floor: it leaves, switches and joins, like Switch.
 - Both keys do nothing from floor 2 of an Ultimate Rampage, so the run is never lost by mistake.
-- The join waits for the game's maintenance check, like the friend list's Join (at most 3 seconds).
+- From the town, the join waits for the game's maintenance check, like the friend list's Join (at most 3 seconds).
 - The board follows the mouse exactly when you drag it, on any screen size.
 
 ### 1.0.0

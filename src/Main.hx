@@ -56,8 +56,8 @@ class Main extends Mod {
 	/** On an Ultimate Rampage from its floor 2, until the town: a leave would lose the run. */
 	var deepRampage:Bool = false;
 
-	/** Its message was logged on this floor: a held key would repeat it. */
-	var toldRampage:Bool = false;
+	/** The last message logged: a held or repeated key logs it once, not on every press. */
+	var lastSaid:String = "";
 
 	/** Carry's and Switch's keys: the board shows what each is bound to. */
 	var keys:Array<KeyAction> = [];
@@ -79,7 +79,6 @@ class Main extends Mod {
 		});
 		ctx.onFloorEnter(function(floor) {
 			deepRampage = floor.number >= 2 && rampage(floor.map);
-			toldRampage = false;
 		});
 	}
 
@@ -129,12 +128,7 @@ class Main extends Mod {
 			var results = game.menuNavigationController.getTopUILayer() == "DISTRIBUTED_DUNGEON_SUMMARY";
 			// From floor 2 of an Ultimate Rampage a leave cannot be undone: the keys do nothing there.
 			if (deepRampage && !results) {
-				var message = "Off in Ultimate Rampage from floor 2, so the run is not lost";
-				if (!toldRampage)
-					ctx.log(message);
-				toldRampage = true;
-				if (board != null)
-					board.say(message);
+				say("Off in Ultimate Rampage from floor 2, so the run is not lost");
 				return;
 			}
 			pending = index;
@@ -228,12 +222,20 @@ class Main extends Mod {
 			finish("Not in town any more: join stopped");
 			return;
 		}
+		var fromDungeon = between;
 		finish("Joining " + name + " as " + hero, true);
-		// As the friend list does: held at most 3 s while the game checks for a maintenance.
-		game.playerActivityCount.afterMaintenanceCheck(function() {
+		var enter = function() {
 			if (game != null)
 				game.mainStateMachine.enterLoadingScreenState(0, "", cast id);
-		});
+		};
+		// From a dungeon the game is still reloading, not in the town, and a join held for the maintenance
+		// check is only given back in the town: it would be dropped and leave the reload screen stuck.
+		if (fromDungeon) {
+			enter();
+			return;
+		}
+		// From the town, as the friend list does: held at most 3 s while the game checks for a maintenance.
+		game.playerActivityCount.afterMaintenanceCheck(enter);
 	}
 
 	/** Ends the preset. Stopped between the dungeon and the town, it goes on to the town as usual. */
@@ -257,7 +259,9 @@ class Main extends Mod {
 	}
 
 	function say(message:String):Void {
-		ctx.log(message);
+		if (message != lastSaid)
+			ctx.log(message);
+		lastSaid = message;
 		if (board != null)
 			board.say(message);
 	}
