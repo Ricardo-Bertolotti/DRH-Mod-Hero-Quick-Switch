@@ -2,10 +2,10 @@
   "id": "hero_quick_switch",
   "name": "Hero Quick Switch",
   "description": "Two presets of hero and friend: one key switches your hero and joins your friend's dungeon.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "RB7",
-  "api": "1.7",
+  "api": "1.7.1",
   "entry": "Main",
   "uses": ["extends"],
-  "drh": "20"
+  "drh": "21"
 }

@@ -756,8 +756,9 @@ class Board {
 	function grab(_:MouseEvent):Void {
 		if (root.stage == null)
 			return;
-		dragX = root.x - root.stage.mouseX;
-		dragY = root.y - root.stage.mouseY;
+		// In the overlay's own space (DRH scales it to 1920x1080), not window pixels.
+		dragX = root.x - root.parent.mouseX;
+		dragY = root.y - root.parent.mouseY;
 		root.stage.addEventListener(MouseEvent.MOUSE_MOVE, drag, true);
 		root.stage.addEventListener(MouseEvent.MOUSE_UP, drop, true);
 	}
@@ -767,8 +768,8 @@ class Board {
 			drop(e);
 			return;
 		}
-		if (root.stage != null)
-			place(root.stage.mouseX + dragX, root.stage.mouseY + dragY);
+		if (root.parent != null)
+			place(root.parent.mouseX + dragX, root.parent.mouseY + dragY);
 	}
 
 	function drop(event:MouseEvent):Void {

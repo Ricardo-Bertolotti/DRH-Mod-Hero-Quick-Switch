@@ -4,6 +4,7 @@ import account.AvatarInfo;
 import account.FriendInfo;
 import facade.DBFacade;
 import gameMasterDictionary.GMHero;
+import gameMasterDictionary.GMMapNode;
 import haxe.Json;
 import haxe.Timer;
 import mods.api.Context;
@@ -13,9 +14,9 @@ import openfl.events.Event;
 
 /**
  * Two presets of a hero and a friend on a small movable board. A preset's key switches to its hero (the
- * Tavern's own call) and joins its friend's dungeon (the call the game's friend list uses). Carry works in
- * town and on a dungeon's results screen; Switch first leaves the dungeon you are in (the exit button's
- * call). Only what the player could click: one request
+ * Tavern's own call) and joins its friend's dungeon (the friend list's call, after its maintenance check).
+ * Both work everywhere: in a dungeon they first leave it (the exit button's call). Never from floor 2 of an
+ * Ultimate Rampage, whose run a leave would lose. Only what the player could click: one request
  * each, nothing repeated. Nothing runs between key presses, clicks and the game's friend events.
  */
 class Main extends Mod {
@@ -52,6 +53,12 @@ class Main extends Mod {
 
 	var onFriendListener:Event->Void;
 
+	/** On an Ultimate Rampage from its floor 2, until the town: a leave would lose the run. */
+	var deepRampage:Bool = false;
+
+	/** Its message was logged on this floor: a held key would repeat it. */
+	var toldRampage:Bool = false;
+
 	/** Carry's and Switch's keys: the board shows what each is bound to. */
 	var keys:Array<KeyAction> = [];
 
@@ -60,12 +67,20 @@ class Main extends Mod {
 		// The api keeps these quiet while a text field (the board's search box, the chat) has the keyboard.
 		ctx.keys.action("board", "Hero switch board", "Shows or hides the Hero Quick Switch board.", 52).onPress(toggle);
 		keys = [
-			ctx.keys.action("carry", "Carry", "Switch hero and join the friend (town, results).", 53),
-			ctx.keys.action("switch", "Switch", "Leave, switch hero, rejoin the friend.", 54)
+			ctx.keys.action("carry", "Carry", "Switch hero and join the friend (leaves first).", 53),
+			ctx.keys.action("switch", "Switch", "Switch hero and join the friend (leaves first).", 54)
 		];
 		keys[0].onPress(function() run(0));
 		keys[1].onPress(function() run(1));
-		ctx.onTownEnter(function() if (board != null) board.refresh());
+		ctx.onTownEnter(function() {
+			deepRampage = false;
+			if (board != null)
+				board.refresh();
+		});
+		ctx.onFloorEnter(function(floor) {
+			deepRampage = floor.number >= 2 && rampage(floor.map);
+			toldRampage = false;
+		});
 	}
 
 	override public function ready(ctx:Context):Void {
@@ -111,10 +126,15 @@ class Main extends Mod {
 		}
 		var state = game.mainStateMachine.currentStateName;
 		if (state == "RunState") {
-			// Carry leaves only from the dungeon's results screen; Switch leaves from anywhere in it.
 			var results = game.menuNavigationController.getTopUILayer() == "DISTRIBUTED_DUNGEON_SUMMARY";
-			if (index == 0 && !results) {
-				say("Carry works in town or on the results screen");
+			// From floor 2 of an Ultimate Rampage a leave cannot be undone: the keys do nothing there.
+			if (deepRampage && !results) {
+				var message = "Off in Ultimate Rampage from floor 2, so the run is not lost";
+				if (!toldRampage)
+					ctx.log(message);
+				toldRampage = true;
+				if (board != null)
+					board.say(message);
 				return;
 			}
 			pending = index;
@@ -209,7 +229,11 @@ class Main extends Mod {
 			return;
 		}
 		finish("Joining " + name + " as " + hero, true);
-		game.mainStateMachine.enterLoadingScreenState(0, "", cast id);
+		// As the friend list does: held at most 3 s while the game checks for a maintenance.
+		game.playerActivityCount.afterMaintenanceCheck(function() {
+			if (game != null)
+				game.mainStateMachine.enterLoadingScreenState(0, "", cast id);
+		});
 	}
 
 	/** Ends the preset. Stopped between the dungeon and the town, it goes on to the town as usual. */
@@ -256,6 +280,14 @@ class Main extends Mod {
 		var list:Array<GMHero> = [for (h in game.gameMaster.heroById.toArray()) cast h];
 		list.sort(function(a, b) return (a.Id : Int) - (b.Id : Int));
 		return list;
+	}
+
+	/** A map node constant of an Ultimate Rampage. */
+	function rampage(map:String):Bool {
+		if (game == null || game.gameMaster == null || map == null || map == "")
+			return false;
+		var node:Null<GMMapNode> = cast game.gameMaster.mapNodeByConstant.itemFor(map);
+		return node != null && node.IsInfiniteDungeon;
 	}
 
 	public function heroName(hero:Int):String {
